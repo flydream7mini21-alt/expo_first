@@ -81,13 +81,10 @@ const AddPage = () => {
       scheduleList.push(newData);
 
       await AsyncStorage.setItem("schedule", JSON.stringify(scheduleList));
-
-      Alert.alert("完了", "保存しました！");
-
-      // ★ 登録後にホーム画面へ自動で戻る
-      setTimeout(() => {
-        router.push("/add_complete");
-      }, 1000);
+      router.push({
+        pathname: "/add_complete",
+        params: { index: String(scheduleList.length - 1), company },
+      });
     } catch (error) {
       console.error("予定の保存に失敗しました", error);
       Alert.alert("エラー", "保存に失敗しました");

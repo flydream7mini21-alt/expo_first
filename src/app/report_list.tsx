@@ -1,245 +1,140 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    FlatList,
-    StyleSheet,
-    Text,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 
-type ReportItem = {
-  id: string;
-  title: string;
-  chartType?: "histogram" | "pie";
-  color?: string;
-  createdAt?: string;
-  items?: {
-    id: number;
-    label: string;
-    value: string;
-  }[];
+type Appointment = {
+  date: string;
+  time?: string;
+  company?: string;
+  result?: string;
 };
 
-const defaultColors = [
-  "#4A90E2",
-  "#50C2A7",
-  "#F5A623",
-  "#E15759",
-  "#9B59B6",
-  "#76B7B2",
-  "#EDC948",
-  "#FF9DA7",
-];
+type Schedule = Appointment & { subSchedules?: Appointment[] };
+type CompanyRow = { name: string; count: number; latestDate: string; index: number; results: string[] };
 
-const formatTitle = (title: string) => {
-  const characters = Array.from(title);
-  return characters.length >= 20
-    ? `${characters.slice(0, 19).join("")}…`
-    : title;
+const resultLabel = (result: string) => {
+  if (result === "通過") return "通過";
+  if (result === "合格") return "合格";
+  if (result === "不合格") return "不合格";
+  return result;
 };
 
-export default function ReportListScreen() {
-  const { width } = useWindowDimensions();
-  const [reports, setReports] = useState<ReportItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const horizontalPadding = 16;
-  const columnGap = 12;
-  const cardWidth = (width - horizontalPadding * 2 - columnGap) / 2;
+export default function ApplicantListScreen() {
+  const router = useRouter();
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
-      let isActive = true;
-
-      const loadReports = async () => {
-        try {
-          const storedReports = await AsyncStorage.getItem("reports");
-          const parsed: unknown = storedReports
-            ? JSON.parse(storedReports)
-            : [];
-
-          if (!Array.isArray(parsed)) {
-            throw new Error("保存されたレポートの形式が正しくありません");
-          }
-
-          const validReports = parsed.filter(
-            (report): report is ReportItem =>
-              report !== null &&
-              typeof report === "object" &&
-              typeof report.id === "string" &&
-              typeof report.title === "string",
-          );
-
-          if (isActive) {
-            setReports(validReports);
-          }
-        } catch (error) {
-          console.error("レポートの読み込みに失敗しました", error);
-          if (isActive) {
-            Alert.alert("エラー", "保存したレポートを読み込めませんでした。");
-          }
-        } finally {
-          if (isActive) {
-            setIsLoading(false);
-          }
-        }
-      };
-
-      void loadReports();
-
+      let active = true;
+      AsyncStorage.getItem("schedule")
+        .then((stored) => {
+          const parsed: unknown = stored ? JSON.parse(stored) : [];
+          if (active) setSchedules(Array.isArray(parsed) ? parsed : []);
+        })
+        .catch((error) => console.error("応募先一覧を読み込めませんでした", error))
+        .finally(() => {
+          if (active) setLoading(false);
+        });
       return () => {
-        isActive = false;
+        active = false;
       };
     }, []),
   );
 
-  const renderReport = ({
-    item,
-    index,
-  }: {
-    item: ReportItem;
-    index: number;
-  }) => {
-    const dotColor = item.color ?? defaultColors[index % defaultColors.length];
+  const companies = useMemo(() => {
+    const grouped = new Map<string, CompanyRow>();
+    schedules.forEach((schedule, index) => {
+      const appointments = [schedule, ...(schedule.subSchedules ?? [])];
+      const names = new Set(appointments.map((event) => event.company || schedule.company).filter((name): name is string => Boolean(name?.trim())));
+      names.forEach((name) => {
+        const events = appointments.filter((event) => (event.company || schedule.company)?.trim() === name);
+        const current = grouped.get(name) ?? { name, count: 0, latestDate: "", index, results: [] };
+        current.count += events.length;
+        current.latestDate = events.map((event) => event.date).sort().at(-1) ?? current.latestDate;
+        current.index = index;
+        current.results = [...new Set([...current.results, ...events.map((event) => event.result).filter((value): value is string => Boolean(value))])];
+        grouped.set(name, current);
+      });
+    });
+    return [...grouped.values()].sort((a, b) => b.latestDate.localeCompare(a.latestDate));
+  }, [schedules]);
 
-    return (
-      <View
-        style={[styles.card, { width: cardWidth }]}
-        accessibilityLabel={item.title}
-      >
-        <View style={[styles.colorCircle, { backgroundColor: dotColor }]} />
-
-        <View style={styles.titleContainer}>
-          <Text style={styles.cardTitle} numberOfLines={1} ellipsizeMode="tail">
-            {formatTitle(item.title)}
-          </Text>
-        </View>
-
-        {item.chartType && (
-          <Text style={styles.chartType}>
-            {item.chartType === "pie" ? "円グラフ" : "棒グラフ"}
-          </Text>
-        )}
-      </View>
-    );
-  };
-
-  if (isLoading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#4A90E2" />
-        <Text style={styles.loadingText}>レポートを読み込み中...</Text>
-      </View>
-    );
-  }
+  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#2563eb" /></View>;
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.heading}>保存したレポート</Text>
-
-      <FlatList
-        data={reports}
-        renderItem={renderReport}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        columnWrapperStyle={styles.row}
-        contentContainerStyle={[
-          styles.listContent,
-          reports.length === 0 && styles.emptyListContent,
-        ]}
-        ListEmptyComponent={
-          <Text style={styles.emptyText}>
-            保存したレポートはありません。
-            {"\n"}レポート作成画面から保存してください。
-          </Text>
-        }
-      />
-    </View>
+    <FlatList
+      style={styles.list}
+      contentContainerStyle={[styles.content, companies.length === 0 && styles.emptyContent]}
+      data={companies}
+      keyExtractor={(item) => item.name}
+      ListHeaderComponent={
+        <View style={styles.header}>
+          <Text style={styles.title}>応募先一覧</Text>
+          <Text style={styles.subtitle}>企業ごとの面接予定と選考結果をまとめています。</Text>
+          <Text style={styles.count}>{companies.length}社</Text>
+        </View>
+      }
+      ListEmptyComponent={
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>応募先の記録がありません</Text>
+          <Text style={styles.subtitle}>予定を登録すると、企業ごとに面接や選考の履歴を確認できます。</Text>
+          <Pressable style={styles.addButton} onPress={() => router.push("/select_top1")}>
+            <Text style={styles.addButtonText}>最初の予定を登録する</Text>
+          </Pressable>
+        </View>
+      }
+      renderItem={({ item }) => (
+        <Pressable
+          style={styles.card}
+          onPress={() => router.push({ pathname: "/edit_detail", params: { index: String(item.index) } })}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name}の選考記録を開く`}
+        >
+          <View style={styles.cardHeading}>
+            <Text style={styles.companyName} numberOfLines={1}>{item.name}</Text>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+          <Text style={styles.meta}>{item.count}件の予定・記録　最終更新 {item.latestDate || "日付なし"}</Text>
+          <View style={styles.badges}>
+            {item.results.length ? item.results.map((result) => (
+              <Text key={result} style={[styles.badge, result === "合格" && styles.offerBadge]}>{resultLabel(result)}</Text>
+            )) : <Text style={styles.pending}>選考中・結果待ち</Text>}
+          </View>
+        </Pressable>
+      )}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F8F9FA",
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-  center: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#F8F9FA",
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 14,
-    color: "#666",
-  },
-  heading: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#222",
-    marginBottom: 18,
-  },
-  listContent: {
-    paddingBottom: 24,
-  },
-  emptyListContent: {
-    flexGrow: 1,
-  },
-  row: {
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  card: {
-    minHeight: 76,
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 34,
-    paddingVertical: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  colorCircle: {
-    position: "absolute",
-    left: 14,
-    top: 18,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  titleContainer: {
-    width: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  cardTitle: {
-    width: "100%",
-    textAlign: "center",
-    fontSize: 13,
-    color: "#333333",
-    fontWeight: "500",
-  },
-  chartType: {
-    marginTop: 6,
-    fontSize: 11,
-    color: "#777",
-  },
-  emptyText: {
-    paddingTop: 40,
-    textAlign: "center",
-    color: "#777",
-    fontSize: 15,
-    lineHeight: 24,
-  },
+  list: { flex: 1, backgroundColor: "#f8fafc" },
+  content: { padding: 18, paddingBottom: 32 },
+  emptyContent: { flexGrow: 1 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#f8fafc" },
+  header: { marginBottom: 16 },
+  title: { color: "#0f172a", fontSize: 28, fontWeight: "700" },
+  subtitle: { color: "#64748b", fontSize: 14, lineHeight: 21, marginTop: 6 },
+  count: { color: "#2563eb", fontSize: 13, fontWeight: "700", marginTop: 12 },
+  card: { backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: "#e2e8f0", padding: 16, marginBottom: 10 },
+  cardHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  companyName: { flex: 1, color: "#0f172a", fontSize: 17, fontWeight: "700" },
+  chevron: { color: "#94a3b8", fontSize: 26, marginLeft: 8 },
+  meta: { color: "#64748b", fontSize: 13, marginTop: 7 },
+  badges: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 11 },
+  badge: { overflow: "hidden", color: "#166534", backgroundColor: "#f0fdf4", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5, fontSize: 12 },
+  offerBadge: { color: "#1d4ed8", backgroundColor: "#eff6ff" },
+  pending: { color: "#92400e", backgroundColor: "#fffbeb", overflow: "hidden", borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5, fontSize: 12 },
+  emptyCard: { alignItems: "flex-start", backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: "#e2e8f0", padding: 18, marginTop: 10 },
+  emptyTitle: { color: "#0f172a", fontSize: 17, fontWeight: "700" },
+  addButton: { backgroundColor: "#2563eb", borderRadius: 10, paddingVertical: 11, paddingHorizontal: 15, marginTop: 14 },
+  addButtonText: { color: "#fff", fontWeight: "700" },
 });

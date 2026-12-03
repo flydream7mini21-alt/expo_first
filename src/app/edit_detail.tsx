@@ -23,6 +23,7 @@ type SubSchedule = {
   place?: string;
   interviewType?: string;
   result?: string;
+  notes?: string;
 };
 
 type ScheduleItem = {
@@ -598,6 +599,9 @@ GoogleMap：${googleMapUrl}
                   </Text>
                   {sub.result && (
                     <Text style={styles.historyResult}>結果: {sub.result}</Text>
+                  )}
+                  {sub.notes && (
+                    <Text style={styles.historyText}>メモ: {sub.notes}</Text>
                   )}
                 </View>
               )}

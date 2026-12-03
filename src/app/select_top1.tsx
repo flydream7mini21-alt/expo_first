@@ -1,64 +1,31 @@
-import { useRouter } from "expo-router";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { router } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-const SelectTop1 = () => {
-  const router = useRouter();
-
-  const handleAdd = () => {
-    router.push("/add");
-  };
-
-  const handleEdit = () => {
-    router.push("/edit");
-  };
-
+export default function ScheduleActionsScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>項目を選択してください</Text>
-
-      <TouchableOpacity style={styles.buttonAdd} onPress={handleAdd}>
-        <Text style={styles.buttonText}>追加する（/add）</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity style={styles.buttonEdit} onPress={handleEdit}>
-        <Text style={styles.buttonText}>編集する（/edit）</Text>
-      </TouchableOpacity>
+      <Text style={styles.title}>予定の管理</Text>
+      <Text style={styles.description}>面接や選考の予定を追加するか、登録済みの記録を編集できます。</Text>
+      <Pressable style={styles.addButton} onPress={() => router.push("/add")}>
+        <Text style={styles.buttonTitle}>＋　予定を追加</Text>
+        <Text style={styles.buttonDescription}>新しい応募先や面接を登録します</Text>
+      </Pressable>
+      <Pressable style={styles.editButton} onPress={() => router.push("/edit")}>
+        <Text style={styles.secondaryTitle}>記録を編集</Text>
+        <Text style={styles.secondaryDescription}>面接結果や次の選考予定を更新します</Text>
+      </Pressable>
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#e0f7fa",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  title: {
-    fontSize: 24,
-    marginBottom: 30,
-    color: "#004d40",
-  },
-  buttonAdd: {
-    width: 200,
-    padding: 12,
-    backgroundColor: "#4caf50",
-    borderRadius: 8,
-    marginBottom: 20,
-    alignItems: "center",
-  },
-  buttonEdit: {
-    width: 200,
-    padding: 12,
-    backgroundColor: "#0288d1",
-    borderRadius: 8,
-    alignItems: "center",
-  },
-  buttonText: {
-    color: "white",
-    fontSize: 18,
-  },
+  container: { flex: 1, justifyContent: "center", padding: 22, backgroundColor: "#f8fafc" },
+  title: { color: "#0f172a", fontSize: 28, fontWeight: "800" },
+  description: { color: "#64748b", fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 22 },
+  addButton: { backgroundColor: "#2563eb", borderRadius: 15, padding: 19, marginBottom: 12 },
+  editButton: { backgroundColor: "#fff", borderColor: "#cbd5e1", borderWidth: 1, borderRadius: 15, padding: 19 },
+  buttonTitle: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  buttonDescription: { color: "#dbeafe", fontSize: 14, marginTop: 6 },
+  secondaryTitle: { color: "#0f172a", fontSize: 18, fontWeight: "700" },
+  secondaryDescription: { color: "#64748b", fontSize: 14, marginTop: 6 },
 });
-
-export default SelectTop1;
